@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#2d3436">
+    <title>Pou Ultra Mobile</title>
+    
+    <link rel="manifest" href="data:application/manifest+json,{'name':'Pou Ultra','short_name':'Pou','start_url':'.','display':'standalone','background_color':'#2d3436','theme_color':'#2d3436'}">
+
+    <style>
+        :root {
+            --bedroom: #6c5ce7; --kitchen: #ff7675; --lab: #2ecc71; --bathroom: #00cec9; --store: #f1c40f;
+            --p-color: #bfa07a;
+        }
+        
+        * { -webkit-tap-highlight-color: transparent; outline: none; user-select: none; }
+
+        body { 
+            margin: 0; background: #1a1a1a; 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            height: 100vh; overflow: hidden;
+        }
+        
+        #app-container {
+            width: 100%; height: 100%; max-width: 450px; max-height: 850px;
+            background: var(--bedroom); position: relative;
+            transition: 0.5s background; display: flex; flex-direction: column;
+        }
+
+        /* HUD ESTILO APP */
+        .header {
+            padding: 40px 20px 10px; display: flex; justify-content: space-between;
+            color: white; font-weight: bold; font-size: 20px; z-index: 10;
+        }
+
+        .stats-panel {
+            padding: 0 20px; display: grid; grid-template-columns: repeat(4, 1fr); 
+            gap: 10px; z-index: 10;
+        }
+
+        .progress-bar { background: rgba(0,0,0,0.3); height: 8px; border-radius: 4px; overflow: hidden; }
+        .fill { height: 100%; width: 50%; transition: width 0.5s; }
+
+        /* POU PRINCIPAL */
+        #game-view { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; }
+        
+        #pou-sprite { position: relative; transition: 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .pou-body { 
+            width: 180px; height: 160px; background: var(--p-color); 
+            border-radius: 50% 50% 45% 45%; border: 4px solid rgba(0,0,0,0.1);
+            position: relative; box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+        .accessory { position: absolute; top: -35px; left: 50%; transform: translateX(-50%); font-size: 55px; }
+        .eye { width: 42px; height: 50px; background: white; border-radius: 50%; position: absolute; top: 35px; border: 3px solid #333; }
+        .eye::after { content:''; width:16px; height:16px; background:#000; border-radius:50%; position:absolute; top:20px; left:13px; }
+        .mouth { width: 55px; height: 12px; border-bottom: 5px solid #333; border-radius: 50%; position: absolute; bottom: 35px; left: 63px; }
+
+        /* NAVEGACIÓN APP */
+        .bottom-nav {
+            height: 90px; background: white; display: flex; 
+            justify-content: space-around; align-items: center;
+            border-radius: 30px 30px 0 0; box-shadow: 0 -5px 15px rgba(0,0,0,0.1);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .nav-btn { font-size: 32px; border: none; background: none; cursor: pointer; filter: grayscale(1); transition: 0.3s; }
+        .nav-btn.active { filter: grayscale(0); transform: translateY(-5px); }
+
+        .action-float {
+            position: absolute; bottom: 110px; width: 100%; 
+            display: flex; justify-content: center; gap: 15px;
+        }
+
+        .btn-ui {
+            padding: 15px 25px; border-radius: 50px; border: none;
+            background: #333; color: white; font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        /* OVERLAYS (TIENDA Y ARCADE) */
+        .overlay {
+            position: absolute; inset: 0; background: white; z-index: 100;
+            display: none; flex-direction: column; padding: 60px 20px;
+        }
+
+        #arcade-view { background: #1a1a1a; color: white; justify-content: center; align-items: center; }
+        canvas { background: #2d3436; border-radius: 20px; border: 4px solid #fff; max-width: 90%; touch-action: none; }
+
+        .item-list { overflow-y: auto; flex: 1; }
+        .skin-card {
+            background: #f8f9fa; padding: 15px; border-radius: 20px;
+            margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;
+        }
+    </style>
+</head>
+<body onload="initApp()">
+
+<div id="app-container">
+    <div class="header">
+        <span>💰 <span id="val-coins">0</span></span>
+        <span>LEVEL <span id="val-lvl">1</span></span>
+    </div>
+
+    <div class="stats-panel">
+        <div class="progress-bar"><div id="f-h" class="fill" style="background:#ff7675"></div></div>
+        <div class="progress-bar"><div id="f-e" class="fill" style="background:#ffeaa7"></div></div>
+        <div class="progress-bar"><div id="f-f" class="fill" style="background:#55efc4"></div></div>
+        <div class="progress-bar"><div id="f-s" class="fill" style="background:#81ecec"></div></div>
+    </div>
+
+    <div id="game-view">
+        <div id="pou-sprite" onclick="doAction('pet')">
+            <div id="visual-acc" class="accessory"></div>
+            <div class="pou-body" id="visual-body">
+                <div class="eye" style="left:38px"></div>
+                <div class="eye" style="right:38px"></div>
+                <div class="mouth"></div>
+            </div>
+        </div>
+        
+        <div id="room-actions" class="action-float"></div>
+    </div>
+
+    <div class="bottom-nav">
+        <button class="nav-btn active" onclick="changeRoom(0)">🛏️</button>
+        <button class="nav-btn" onclick="changeRoom(1)">🍽️</button>
+        <button class="nav-btn" onclick="changeRoom(2)">🎮</button>
+        <button class="nav-btn" onclick="changeRoom(3)">🧼</button>
+        <button class="nav-btn" onclick="toggleStore(true)">🛒</button>
+    </div>
+
+    <div id="store-overlay" class="overlay">
+        <h1 style="text-align:center">Boutique</h1>
+        <div class="item-list" id="store-list"></div>
+        <button class="btn-ui" onclick="toggleStore(false)" style="background:#ff7675; margin-top:20px">CERRAR</button>
+    </div>
+
+    <div id="arcade-view" class="overlay">
+        <div style="font-size:24px; margin-bottom:10px">SCORE: <span id="game-score">0</span></div>
+        <canvas id="gameCanvas" width="300" height="400"></canvas>
+        <button class="btn-ui" onclick="quitGame()" style="margin-top:20px">TERMINAR JUEGO</button>
+    </div>
+</div>
+
+<script>
+    // ESTADO DE LA APP
+    let user = { 
+        coins: 200, lvl: 1, xp: 0, 
+        stats: { h:80, e:100, f:80, s:100 },
+        currentSkin: 'classic',
+        inventory: ['classic']
+    };
+
+    const skins = {
+        'classic': { n: "Clásico", c: "#bfa07a", a: "", p: 0 },
+        'ninja': { n: "Sombra Ninja", c: "#2d3436", a: "⚔️", p: 300 },
+        'royal': { n: "Pou Real", c: "#f1c40f", a: "👑", p: 700 },
+        'frost': { n: "Pou Hielo", c: "#74b9ff", a: "❄️", p: 450 }
+    };
+
+    const config = [
+        { r: "Dormitorio", b: "#6c5ce7", acts: [{n:"Dormir", f:"rest()"}] },
+        { r: "Cocina", b: "#ff7675", acts: [{n:"Manzana (5💰)", f:"eat(15,5)"}, {n:"Pizza (20💰)", f:"eat(50,20)"}] },
+        { r: "Arcade", b: "#2ecc71", acts: [{n:"Sky Jump", f:"play('sky')"}, {n:"Tapper", f:"play('tap')"}] },
+        { r: "Baño", b: "#00cec9", acts: [{n:"Ducha", f:"clean()"}] }
+    ];
+
+    function initApp() {
+        const saved = localStorage.getItem('pou_app_data');
+        if(saved) user = JSON.parse(saved);
+        changeRoom(0);
+        refreshUI();
+        setInterval(autoDegrade, 10000);
+    }
+
+    function refreshUI() {
+        document.getElementById('val-coins').innerText = user.coins;
+        document.getElementById('val-lvl').innerText = user.lvl;
+        document.getElementById('f-h').style.width = user.stats.h + '%';
+        document.getElementById('f-e').style.width = user.stats.e + '%';
+        document.getElementById('f-f').style.width = user.stats.f + '%';
+        document.getElementById('f-s').style.width = user.stats.s + '%';
+        
+        let s = skins[user.currentSkin];
+        document.getElementById('visual-body').style.background = s.c;
+        document.getElementById('visual-acc').innerText = s.a;
+        localStorage.setItem('pou_app_data', JSON.stringify(user));
+    }
+
+    function changeRoom(i) {
+        document.getElementById('app-container').style.background = config[i].b;
+        let btns = '';
+        config[i].acts.forEach(a => btns += `<button class="btn-ui" onclick="${a.f}">${a.n}</button>`);
+        document.getElementById('room-actions').innerHTML = btns;
+        
+        document.querySelectorAll('.nav-btn').forEach((b,idx) => b.classList.toggle('active', idx==i));
+    }
+
+    // ACCIONES
+    function eat(v, p) { if(user.coins >= p) { user.coins -= p; user.stats.h = Math.min(100, user.stats.h + v); bounce(); } refreshUI(); }
+    function rest() { user.stats.e = 100; bounce(); refreshUI(); }
+    function clean() { user.stats.s = 100; bounce(); refreshUI(); }
+    function bounce() {
+        const p = document.getElementById('pou-sprite');
+        p.style.transform = "scale(1.2) translateY(-20px)";
+        setTimeout(() => p.style.transform = "scale(1) translateY(0)", 200);
+    }
+
+    function autoDegrade() {
+        user.stats.h = Math.max(0, user.stats.h - 1);
+        user.stats.f = Math.max(0, user.stats.f - 1);
+        refreshUI();
+    }
+
+    // TIENDA
+    function toggleStore(show) {
+        const div = document.getElementById('store-overlay');
+        div.style.display = show ? 'flex' : 'none';
+        if(show) {
+            let html = '';
+            for(let id in skins) {
+                let s = skins[id];
+                let has = user.inventory.includes(id);
+                html += `<div class="skin-card">
+                    <div style="background:${s.c};width:40px;height:40px;border-radius:10px"></div>
+                    <b>${s.n}</b>
+                    <button class="btn-ui" onclick="processBuy('${id}')">${has ? (user.currentSkin==id?'USANDO':'PONER') : s.p+'💰'}</button>
+                </div>`;
+            }
+            document.getElementById('store-list').innerHTML = html;
+        }
+    }
+
+    function processBuy(id) {
+        if(user.inventory.includes(id)) { user.currentSkin = id; }
+        else if(user.coins >= skins[id].p) {
+            user.coins -= skins[id].p;
+            user.inventory.push(id);
+            user.currentSkin = id;
+            user.xp += 100; checkLvl();
+        }
+        toggleStore(true); refreshUI();
+    }
+
+    function checkLvl() { if(user.xp >= user.lvl*200) { user.lvl++; user.xp=0; alert("LEVEL UP!"); } }
+
+    // ARCADE
+    const cv = document.getElementById('gameCanvas');
+    const ct = cv.getContext('2d');
+    let gameReq, score, active, entities, pX, gType;
+
+    function play(type) {
+        if(user.stats.e < 20) return alert("Poca energía");
+        user.stats.e -= 20; gType = type; score = 0; active = true;
+        document.getElementById('arcade-view').style.display = 'flex';
+        pX = 125; entities = [];
+        
+        cv.ontouchstart = (e) => {
+            let x = e.touches[0].clientX - cv.getBoundingClientRect().left;
+            if(type=='tap') { checkTap(x, e.touches[0].clientY - cv.getBoundingClientRect().top); }
+            else { pX = x < 150 ? Math.max(0, pX-50) : Math.min(250, pX+50); }
+        };
+
+        if(type=='sky') for(let i=0; i<5; i++) entities.push({x:Math.random()*220, y:i*90, w:80});
+        if(type=='tap') spawnT();
+        gameLoop();
+    }
+
+    function gameLoop() {
+        if(!active) return;
+        ct.clearRect(0,0,300,400);
+        document.getElementById('game-score').innerText = score;
+
+        if(gType=='sky') {
+            entities.forEach(plat => {
+                plat.y += 4;
+                ct.fillStyle = "white"; ct.roundRect(plat.x, plat.y, plat.w, 12, 5); ct.fill();
+                if(plat.y > 400) { plat.y = -20; plat.x = Math.random()*220; score++; user.coins++; }
+            });
+            ct.fillStyle = skins[user.currentSkin].c;
+            ct.beginPath(); ct.arc(pX+25, 350, 25, 0, Math.PI*2); ct.fill();
+        } else {
+            entities.forEach(o => {
+                ct.fillStyle = "#ff7675"; ct.beginPath(); ct.arc(o.x, o.y, o.r, 0, Math.PI*2); ct.fill();
+                o.r -= 0.4; if(o.r < 5) active = false;
+            });
+        }
+        gameReq = requestAnimationFrame(gameLoop);
+    }
+
+    function spawnT() { entities = [{x: 50+Math.random()*200, y: 50+Math.random()*300, r: 40}]; }
+    function checkTap(x, y) {
+        let o = entities[0];
+        if(Math.sqrt((x-o.x)**2 + (y-o.y)**2) < o.r) { score += 10; user.coins += 5; spawnT(); }
+    }
+
+    function quitGame() { active = false; cancelAnimationFrame(gameReq); document.getElementById('arcade-view').style.display = 'none'; refreshUI(); }
+</script>
+</body>
+</html>
